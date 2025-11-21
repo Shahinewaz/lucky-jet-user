@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lucky Jet</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+<style>
+    body { background:#210645; margin:0; padding:0; min-height:100vh; display:flex; flex-direction:column; font-family:Arial,sans-serif; }
+    .banner { width:100%; height:45px; background:#210645; border-bottom:1px solid #4c00b0; display:flex; align-items:center; justify-content:space-between; padding:0 15px; box-sizing:border-box; }
+    .logo { color:white; font-size:20px; font-weight:bold; margin-left:-5px; }
+    .right-box { min-width:100px; height:25px; background:#663d9c; border-radius:6px; padding:0 10px; display:flex; align-items:center; gap:6px; color:white; font-weight:bold; font-size:13px; }
+    .right-box i { color:white; font-size:14px; }
+    .red-banner { width:100%; height:35px; background:#210645; border-bottom:1px solid #4c00b0; }
+    .white-box { width:95%; background:white; border:1px solid #4c00b0; border-radius:12px; margin:15px auto 0; min-height:240px; position:relative; overflow:hidden; }
+
+    .trippy { position:absolute; inset:0; pointer-events:none; z-index:1; }
+    .deepspace { position:absolute; inset:0; background:radial-gradient(circle at center, #1a0b3b 0%, #0f0c29 70%, #000 100%); opacity:0.92; }
+    .stars { position:absolute; inset:0; background-image: radial-gradient(1px 1px, #fff 20%, transparent 50%), radial-gradient(1.3px 1.3px, #fff 20%, transparent 50%); background-size:120px 120px,180px 180px; background-position:0 0,60px 80px; animation:flowRightToLeft 40s linear infinite,twinkle 7s ease-in-out infinite; opacity:0.8; }
+    @keyframes flowRightToLeft { 0%{background-position:700px 0,700px 80px} 100%{background-position:-500px 0,-500px 80px} }
+    @keyframes twinkle { 0%,100%{opacity:0.6} 50%{opacity:1} }
+    .cloud { position:absolute; border-radius:50%; background:rgba(140,100,220,0.22); filter:blur(24px); animation:driftRightToLeft 56s linear infinite; }
+    .cloud:nth-child(1){width:210px;height:95px;top:25px;left:100%}
+    .cloud:nth-child(2){width:260px;height:85px;top:85px;left:100%;animation-delay:18s}
+    .cloud:nth-child(3){width:180px;height:75px;top:10px;left:100%;animation-delay:35s}
+    @keyframes driftRightToLeft { 0%{transform:translateX(0) scale(1)} 100%{transform:translateX(-1500px) scale(2.9)} }
+
+    .waiting-overlay { position: absolute; inset: 0; background: rgba(10, 5, 40, 0.92); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 99; color: white; }
+    .waiting-text { text-align: center; font-size: 20px; font-weight: bold; line-height: 1.4; }
+    .waiting-text span { display: block; font-size:20px; }
+    .progress-container { width: 68%; max-width: 320px; height: 5px; background: rgba(255,255,255,0.12); border-radius: 10px; margin-top:10px; overflow: hidden; }
+    .progress-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #a855f7, #e879f9); border-radius: 10px; animation: fill5sec 5s linear infinite; }
+    @keyframes fill5sec { 0% { transform: translateX(-100%); } 100% { transform: translateX(0%); } }
+
+    .game-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 50; }
+    .flew-away { font-size: 26px; font-weight: bold; color: white; letter-spacing: 2px; margin-bottom: 8px; opacity: 0; white-space: nowrap; }
+    .multiplier { font-size: 72px; font-weight: bold; color: #00ccff; opacity: 0; }
+</style>
+</head>
+<body>
+
+<div class="banner">
+    <div class="logo">LUCKY JET</div>
+    <div class="right-box"><i class="fas fa-wallet"></i> <span>10,000.50 BDT</span></div>
+</div>
+<div class="red-banner"></div>
+
+<div class="white-box">
+    <div class="trippy">
+        <div class="deepspace">
+            <div class="stars"></div>
+            <div class="cloud"></div><div class="cloud"></div><div class="cloud"></div>
+        </div>
+    </div>
+
+    <div class="waiting-overlay" id="waitingScreen">
+        <div class="waiting-text">WAITING FOR THE NEXT<br><span>ROUND</span></div>
+        <div class="progress-container"><div class="progress-bar"></div></div>
+    </div>
+
+    <div class="game-center">
+        <div class="flew-away" id="flewAway">Flew Away!!!</div>
+        <div class="multiplier" id="multiplier">1.00x</div>
+    </div>
+</div>
+
+<!-- সাউন্ড ফাইলগুলো -->
+<audio id="bgMusic" loop><source src="bg.mp3" type="audio/mp3"></audio>
+<audio id="startSound"><source src="start.mp3" type="audio/mp3"></audio>
+<audio id="crashSound"><source src="crash.mp3" type="audio/mp3"></audio>
+
+<script>
+const firebaseConfig = { apiKey: "AIzaSyDG9GyhfZEzOOQD45_v-CmMOVaYT9rI8sw", authDomain: "lucky-dea5a.firebaseapp.com", projectId: "lucky-dea5a", storageBucket: "lucky-dea5a.firebasestorage.app", messagingSenderId: "333866391686", appId: "1:333866391686:web:c9567b945029cd1a359907", measurementId: "G-GT0Y4T57K1" };
+firebase.initializeApp(firebaseConfig);
+const crashRef = firebase.database().ref("crash");
+
+const waitingScreen = document.getElementById("waitingScreen");
+const multiplierEl = document.getElementById("multiplier");
+const flewAwayEl = document.getElementById("flewAway");
+const bgMusic = document.getElementById("bgMusic");
+const startSound = document.getElementById("startSound");
+const crashSound = document.getElementById("crashSound");
+
+bgMusic.volume = 0.3;
+bgMusic.play().catch(() => {});
+
+function play(s) { s.currentTime = 0; s.play().catch(() => {}); }
+
+let multi = 1.00;
+let running = false;
+let forcedCrash = null;
+
+crashRef.on("value", (snap) => {
+    const data = snap.val();
+    if (data && data.value !== null && running) forcedCrash = parseFloat(data.value);
+});
+
+function startRound() {
+    waitingScreen.style.display = "none";
+    multiplierEl.style.opacity = "1";
+    flewAwayEl.style.opacity = "0";
+    multi = 1.00;
+    forcedCrash = null;
+    multiplierEl.textContent = "1.00x";
+    running = true;
+    play(startSound);  // রাউন্ড শুরুতে সাউন্ড
+
+    const defaultCrash = (Math.random() * 2.99) + 1.00;
+
+    function increase() {
+        if (!running) return;
+        multi += Math.random() * 0.04 + 0.015;
+        multiplierEl.textContent = multi.toFixed(2) + "x";
+
+        if (forcedCrash !== null && multi >= forcedCrash) { crash(); crashRef.set(null); return; }
+        if (forcedCrash === null && multi >= defaultCrash) { crash(); return; }
+
+        setTimeout(increase, 380 + Math.random() * 200);
+    }
+    increase();
+}
+
+function crash() {
+    running = false;
+    flewAwayEl.style.opacity = "1";
+    multiplierEl.style.color = "#ff3366";
+    play(crashSound);  // ক্র্যাশ হলে সাউন্ড
+
+    setTimeout(() => {
+        waitingScreen.style.display = "flex";
+        multiplierEl.style.opacity = "0";
+        flewAwayEl.style.opacity = "0";
+        multiplierEl.style.color = "#00ccff";
+        setTimeout(startRound, 5000);
+    }, 3000);
+}
+
+setTimeout(startRound, 5000);
+</script>
+</body>
+</html>
